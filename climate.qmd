@@ -1,0 +1,136 @@
+---
+title: "Figure 2 and Table S1: climate and soil at the Canaán Experimental Station (INIA), Ayacucho"
+format:
+  html:
+    toc: true
+    self-contained: true
+    code-fold: true
+editor_options:
+  chunk_output_type: console
+execute:
+  eval: true
+  warning: false
+  message: false
+  echo: true
+---
+
+Climate (columns A–J) and soil (columns L–P) data are read from the `STable-1` sheet. Following Reviewer 3, the climate is restricted to the experimental period, **December 2022–August 2023**.
+
+# Setup
+
+```{r}
+#| label: setup
+library(googlesheets4)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+gs <- as_sheets_id("14QZQZCEdy0XHK6dqiWQOjy-tU769x_KRhZ-7OyU9phw")
+```
+
+# Data
+
+```{r}
+#| label: data
+clim_raw <- range_read(gs, sheet = "STable-1", range = "A1:J13")
+soil     <- range_read(gs, sheet = "STable-1", range = "L1:P17", col_types = "c")
+
+clim <- clim_raw |>
+  dplyr::transmute(
+    Date  = as.Date(Fecha),
+    Tmax  = as.numeric(T_max),
+    Tmean = as.numeric(T_mean),
+    Tmin  = as.numeric(T_Min),
+    PP    = as.numeric(pp),
+    ETP   = as.numeric(`ETP(mm)`),
+    WB    = as.numeric(`Hum. Suelo (mm)`)         
+  ) |>
+  dplyr::filter(Date >= as.Date("2022-12-01"), Date <= as.Date("2023-08-01")) |>
+  dplyr::mutate(Month = paste(month.abb[as.integer(format(Date, "%m"))], format(Date, "%Y")),   
+                Month = factor(Month, levels = Month))
+
+stopifnot(nrow(clim) == 9)
+clim |> knitr::kable(digits = 2)
+```
+
+# Growing-season summary (text of Section 2.1)
+
+```{r}
+#| label: summary
+smr <- clim |>
+  dplyr::summarise(
+    `Mean temperature (°C)`       = mean(Tmean),
+    `Mean minimum temperature (°C)` = mean(Tmin),
+    `Mean maximum temperature (°C)` = mean(Tmax),
+    `Cumulative precipitation (mm)` = sum(PP),
+    `Wettest month`               = as.character(Month[which.max(PP)]),
+    `Precipitation of wettest month (mm)` = max(PP)
+  )
+smr |> tidyr::pivot_longer(dplyr::everything(), values_transform = as.character) |>
+  knitr::kable()
+```
+
+# Consistency checks
+
+The water balance should equal precipitation minus ETP, and the mean temperature should be close to the average of the maximum and minimum. Months that do not satisfy these checks should be verified against the original station records.
+
+```{r}
+#| label: checks
+clim |>
+  dplyr::transmute(Month, PP, ETP, WB,
+                   `PP - ETP` = PP - ETP,
+                   `WB check` = ifelse(abs(WB - (PP - ETP)) <= 0.2, "ok", "verify"),
+                   Tmean, `(Tmax + Tmin)/2` = (Tmax + Tmin) / 2,
+                   `Tmean check` = ifelse(abs(Tmean - (Tmax + Tmin) / 2) <= 1, "ok", "verify")) |>
+  knitr::kable(digits = 2)
+```
+
+# Figure 2
+
+```{r}
+#| label: figure-2
+#| fig-width: 7.5
+#| fig-height: 4
+k <- 6     # scale factor: 1 °C on the left axis = 6 mm on the right axis
+
+temp_long <- clim |>
+  dplyr::select(Month, Tmax, Tmean, Tmin) |>
+  tidyr::pivot_longer(-Month, names_to = "Variable", values_to = "Value") |>
+  dplyr::mutate(Variable = factor(Variable, levels = c("Tmax", "Tmean", "Tmin")))
+
+p2 <- ggplot(clim, aes(x = Month)) +
+  geom_col(aes(y = PP / k, fill = "Precipitation"), width = 0.65) +
+  geom_line(data = temp_long, aes(y = Value, colour = Variable, group = Variable), linewidth = 0.8) +
+  geom_point(data = temp_long, aes(y = Value, colour = Variable), size = 2) +
+  scale_fill_manual(values = c(Precipitation = "#9ECAE1"), name = NULL) +
+  scale_colour_manual(values = c(Tmax = "#B2182B", Tmean = "#F4A582", Tmin = "#2166AC"), name = NULL) +
+  scale_y_continuous(name = "Temperature (°C)", limits = c(0, 30), breaks = seq(0, 30, 5),
+                     expand = c(0, 0),
+                     sec.axis = sec_axis(~ . * k, name = "Precipitation (mm)",
+                                         breaks = seq(0, 180, 30))) +
+  labs(x = NULL) +
+  theme_classic(base_size = 12) +
+  theme(axis.text.x  = element_text(angle = 45, hjust = 1, colour = "black"),
+        axis.text.y  = element_text(colour = "black"),
+        legend.position = "top",
+        legend.box = "horizontal")
+p2
+
+ggsave("manuscript/Figure_2.jpg", p2, width = 7.5, height = 4, units = "in", dpi = 600, bg = "white")
+```
+
+# Table S1
+
+```{r}
+#| label: table-s1
+soil |> knitr::kable()
+
+tab_clim <- clim |>
+  dplyr::transmute(Month = as.character(Month),
+                   `Tmax (°C)` = Tmax, `Tmean (°C)` = Tmean, `Tmin (°C)` = Tmin,
+                   `Precipitation (mm)` = PP, `ETP adj. (mm)` = ETP,
+                   `Water balance (mm)` = WB)
+
+writexl::write_xlsx(list(`Climate Dec2022-Aug2023` = tab_clim, Soil = soil),
+                    "manuscript/Table-S1.xlsx")
+```
