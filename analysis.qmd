@@ -96,7 +96,7 @@ Na = number of accessions per class; Nc = observed classes; Ne = effective numbe
 #  detector incoherence 
 dif <- fb |>
   dplyr::rename(block = Block, geno = Trat) |>
-  dplyr::select(geno, block, PLD:GS, -dplyr::all_of(c("LOD", "NPB", "NLT", "PTL", "MLL", "MLW", "SYP", "PH", "SD", "PLr", "PDr", "GD", "TSW" ))) |>
+  dplyr::select(geno, block, PLD:GS, -dplyr::all_of(c("LOD", "NPB", "NLT", "PTL", "MLL", "MLW", "GYP", "PH", "SD", "PLr", "PDr", "GD", "TGW" ))) |>
   tidyr::pivot_longer(-c(geno, block), names_to = "variable", values_to = "valor") |>
   tidyr::pivot_wider(names_from = block, values_from = valor, names_prefix = "Rep_") |>
   dplyr::filter(Rep_I != Rep_II | is.na(Rep_I) != is.na(Rep_II))
@@ -104,7 +104,7 @@ dif <- fb |>
 # categorical accessions 
 quali <- fb |>
   dplyr::rename(block = Block, sub_block = `Sub-block`, Ac = `Ac-`, geno = Trat) |>
-  dplyr::select(-dplyr::all_of(c("LOD", "NPB", "NLT", "PTL", "MLL", "MLW", "SYP", "PH", "SD", "PLr", "PDr", "GD", "TSW", "PHS"))) |>
+  dplyr::select(-dplyr::all_of(c("LOD", "NPB", "NLT", "PTL", "MLL", "MLW", "GYP", "PH", "SD", "PLr", "PDr", "GD", "TGW", "PHS"))) |>
   dplyr::arrange(geno, block) |>
   dplyr::distinct(geno, .keep_all = TRUE) |>
   dplyr::select(-Plot, -block, -sub_block, -rows, -cols, -Ac) |>
@@ -267,7 +267,7 @@ quanti <- fb |> dplyr::rename(
     sub_block = `Sub-block`,
     Ac        = `Ac-`,
     geno      = Trat ) |> dplyr::select(
-    1:Ac, LOD, NPB, NLT, PTL, MLL, MLW, SYP, PH, SD, PLr, PDr, GD, TSW ) |>
+    1:Ac, LOD, NPB, NLT, PTL, MLL, MLW, GYP, PH, SD, PLr, PDr, GD, TGW ) |>
     dplyr::mutate(
     dplyr::across(1:Ac, as.factor),          
     dplyr::across(-(1:Ac), as.numeric)       
@@ -323,7 +323,7 @@ tabsmr %>% web_table(scrolly = "400px")
 ```{r, echo=FALSE}
 
 # info %>% dplyr::count(tipo)
-# info %>% dplyr::filter(Acronym %in% c("LOD","NPB","NLT","PTL","MLL","MLW","SYP","PH","SD","PLr","PDr","GD","TSW")) %>%
+# info %>% dplyr::filter(Acronym %in% c("LOD","NPB","NLT","PTL","MLL","MLW","GYP","PH","SD","PLr","PDr","GD","TGW")) %>%
 #   dplyr::distinct(Acronym, tipo, descripcion_en)
 
 passport_data <- gs %>% 
@@ -398,15 +398,49 @@ writexl::write_xlsx(rl, "manuscript/Table-2.xlsx")
 
 ```
 
+## Differences among origins and correlations among target traits
+
+Kruskal–Wallis test for GYP, TGW, and PH among accessions from Puno, Ayacucho, and the central highlands (Junín and Huancavelica), and Pearson's correlations among the BLUEs of the four target traits.
+
+```{r}
+#| label: origin-correlations
+orig <- blues |>
+  dplyr::left_join(passport_data |>
+                     dplyr::transmute(geno = as.character(CODIGO),
+                                      Department = as.character(Departamento)),
+                   by = "geno") |>
+  dplyr::mutate(Origin = dplyr::case_when(Department == "Puno"     ~ "Puno",
+                                          Department == "Ayacucho" ~ "Ayacucho",
+                                          TRUE                     ~ "Central highlands"))
+stopifnot(nrow(orig) == 144, !anyNA(orig$Department))
+
+orig |>
+  dplyr::group_by(Origin) |>
+  dplyr::summarise(n = dplyr::n(), dplyr::across(c(GYP, TGW, PH), \(x) round(mean(x), 2))) |>
+  web_table()
+
+purrr::map_dfr(c("GYP", "TGW", "PH"), \(v) {
+  k <- kruskal.test(orig[[v]] ~ factor(orig$Origin))
+  tibble::tibble(Trait = v, `Chi-squared` = round(unname(k$statistic), 2),
+                 df = unname(k$parameter), `p-value` = format(k$p.value, digits = 3, scientific = TRUE))
+}) |>
+  web_table()
+
+round(cor(orig[, c("GYP", "TGW", "PH", "SD")], method = "pearson"), 2) |>
+  as.data.frame() |>
+  tibble::rownames_to_column("Trait") |>
+  web_table()
+```
+
 
 # Objective 2: To identify promising accessions using BLUEs of four agronomic traits and to compare five selection approaches.
 
 ## Data preparation
 
-The BLUEs of four traits (SYP, TSW, PH, SD) were used for the 144 accessions. Traits were rescaled to 0–1 so that higher values are always better: SYP, TSW and SD are maximized, whereas PH is entered as a negative penalty: its distance to an optimal intermediate range (P25–P75) is computed and then inverted, so that intermediate heights are favoured. The top 10 % of accessions (n = 14) was retained by each method.
+The BLUEs of four traits (GYP, TGW, PH, SD) were used for the 144 accessions. Traits were rescaled to 0–1 so that higher values are always better: GYP, TGW and SD are maximized, whereas PH is entered as a negative penalty: its distance to an optimal intermediate range (P25–P75) is computed and then inverted, so that intermediate heights are favoured. The top 10 % of accessions (n = 14) was retained by each method.
 
 ```{r, echo=FALSE}
-vars4 <- c("SYP", "TSW", "PH", "SD")
+vars4 <- c("GYP", "TGW", "PH", "SD")
 
 dat <- blues |>
   dplyr::select(geno, dplyr::all_of(c(vars4, "LOD"))) |>
@@ -414,7 +448,7 @@ dat <- blues |>
 stopifnot(nrow(dat) == 144, !anyNA(dat))
 
 n_top   <- round(0.10 * nrow(dat))
-methods <- c("PCA", "Elston", "Mulamba-Mock", "Ideotype", "MGIDI")
+methods <- c("PCA", "Elston", "Mulamba–Mock", "Ideotype", "MGIDI")
 
 mm01 <- \(x) (x - min(x)) / (max(x) - min(x))
 
@@ -437,14 +471,14 @@ mgidi_score <- function(X) {
 }
 
 # Selection engine: one call = one scenario
-run_selection <- function(dat, w = c(SYP = 3, TSW = 2, PH = 1, SD = 1),
+run_selection <- function(dat, w = c(GYP = 3, TGW = 2, PH = 1, SD = 1),
                           ph_q = c(0.25, 0.75), syp_log = FALSE, lod = FALSE) {
   vars   <- vars4
-  syp    <- if (syp_log) log(dat$SYP) else dat$SYP
+  syp    <- if (syp_log) log(dat$GYP) else dat$GYP
   ph_rng <- quantile(dat$PH, ph_q)
   ph_pen <- pmax(ph_rng[[1]] - dat$PH, 0) + pmax(dat$PH - ph_rng[[2]], 0)
-  M <- data.frame(SYP = mm01(syp), TSW = mm01(dat$TSW), PH = 1 - mm01(ph_pen), SD = mm01(dat$SD))
-  O <- data.frame(SYP = syp, TSW = dat$TSW, SD = dat$SD, PH = -ph_pen)   # oriented traits
+  M <- data.frame(GYP = mm01(syp), TGW = mm01(dat$TGW), PH = 1 - mm01(ph_pen), SD = mm01(dat$SD))
+  O <- data.frame(GYP = syp, TGW = dat$TGW, SD = dat$SD, PH = -ph_pen)   # oriented traits
   if (lod) {
     M$LOD <- 1 - mm01(dat$LOD); O$LOD <- -dat$LOD
     w <- c(w, LOD = 1); vars <- c(vars, "LOD")
@@ -453,16 +487,15 @@ run_selection <- function(dat, w = c(SYP = 3, TSW = 2, PH = 1, SD = 1),
 
   s <- tibble::tibble(geno = as.character(dat$geno))
   pc <- FactoMineR::PCA(O, scale.unit = TRUE, graph = FALSE)
-  s$PCA <- as.numeric(pc$ind$coord[, 1] * sign(pc$var$coord["SYP", 1]))
+  s$PCA <- as.numeric(pc$ind$coord[, 1] * sign(pc$var$coord["GYP", 1]))
   edf <- data.frame(geno = s$geno, O)
   el  <- st4gi::elston(edf, vars = names(O), geno = "geno")
   s$Elston <- el[[grep("index", names(el), ignore.case = TRUE)[1]]][match(s$geno, as.character(el$geno))]
   rk <- apply(M[, vars, drop = FALSE], 2, \(x) rank(-x, ties.method = "average"))
-  s$`Mulamba-Mock` <- -as.vector(rk %*% wn)                              # weighted Mulamba-Mock
+  s$`Mulamba–Mock` <- -as.vector(rk %*% wn)                              # weighted Mulamba–Mock
   s$Ideotype <- -sqrt(rowSums(sweep((1 - as.matrix(M[, vars]))^2, 2, wn, "*")))
   mg <- mgidi_score(as.matrix(O))
   s$MGIDI <- mg$score
-  s$Index <- as.numeric(as.matrix(M[, vars]) %*% wn)                     # weighted linear index
   attr(s, "pca") <- pc; attr(s, "mgidi") <- mg; attr(s, "ph_rng") <- ph_rng; attr(s, "M") <- M
   s
 }
@@ -500,28 +533,28 @@ web_table <- function(x, caption = NULL) {
                 class = "compact stripe hover")
 }
 
-tibble::tibble(Statistic = c("PH P25 (cm)", "PH P75 (cm)", "SYP skewness"),
-               Value = round(c(ph_rng, mean((dat$SYP - mean(dat$SYP))^3) / sd(dat$SYP)^3), 2)) |>
+tibble::tibble(Statistic = c("PH P25 (cm)", "PH P75 (cm)", "GYP skewness"),
+               Value = round(c(ph_rng, mean((dat$GYP - mean(dat$GYP))^3) / sd(dat$GYP)^3), 2)) |>
   web_table()
 ```
 
 ## Principal component analysis
 
-PCA was run on the standardized BLUEs, with PH replaced by its penalty (distance to P25–P75) multiplied by −1. PC1, oriented so that SYP loads positively, was used as the selection score. Loadings and variance explained are reported because PC1 captures maximum variance, not desirability.
+PCA was run on the standardized BLUEs, with PH replaced by its penalty (distance to P25–P75) multiplied by −1. PC1, oriented so that GYP loads positively, was used as the selection score. Loadings and variance explained are reported because PC1 captures maximum variance, not desirability.
 
 ```{r, echo=FALSE}
 pc <- attr(scores, "pca")
-pca_tab <- tibble::as_tibble(pc$var$coord * sign(pc$var$coord["SYP", 1]), rownames = "Trait") |>
+pca_tab <- tibble::as_tibble(pc$var$coord * sign(pc$var$coord["GYP", 1]), rownames = "Trait") |>
   dplyr::mutate(dplyr::across(-Trait, \(x) round(x, 3)))
 pca_ve <- tibble::tibble(Component = rownames(pc$eig), `Variance (%)` = round(pc$eig[, 2], 1))
-pca_tab |> web_table(caption = "PCA loadings (correlations), PC1 oriented by SYP")
+pca_tab |> web_table(caption = "PCA loadings (correlations), PC1 oriented by GYP")
 pca_ve  |> web_table(caption = "Variance explained")
 top_df("PCA") |> web_table(caption = "Top 10 % accessions by PCA (PC1 score)")
 ```
 
 ## Elston index
 
-The Elston (1963) index was computed with `st4gi::elston()` on SYP, TSW, SD and the negative PH penalty, without trait weights.
+The Elston (1963) index was computed with `st4gi::elston()` on GYP, TGW, SD and the negative PH penalty, without trait weights.
 
 ```{r, echo=FALSE}
 top_df("Elston") |> web_table(caption = "Top 10 % accessions by Elston index")
@@ -529,15 +562,15 @@ top_df("Elston") |> web_table(caption = "Top 10 % accessions by Elston index")
 
 ## Weighted Mulamba–Mock index
 
-Accessions were ranked for each oriented trait (rank 1 = best) and the ranks were combined as a weighted sum, with weights of 3 for SYP, 2 for TSW and 1 for PH and SD.
+Accessions were ranked for each oriented trait (rank 1 = best) and the ranks were combined as a weighted sum, with weights of 3 for GYP, 2 for TGW and 1 for PH and SD.
 
 ```{r, echo=FALSE}
-top_df("Mulamba-Mock") |> web_table(caption = "Top 10 % accessions by weighted Mulamba-Mock index")
+top_df("Mulamba–Mock") |> web_table(caption = "Top 10 % accessions by weighted Mulamba–Mock index")
 ```
 
 ## Distance to the ideotype
 
-The ideotype takes the best value of every oriented trait (maximum for SYP, TSW and SD; P25–P75 range for PH). Accessions were scored by the negative weighted Euclidean distance to it.
+The ideotype takes the best value of every oriented trait (maximum for GYP, TGW and SD; P25–P75 range for PH). Accessions were scored by the negative weighted Euclidean distance to it.
 
 ```{r, echo=FALSE}
 top_df("Ideotype") |> web_table(caption = "Top 10 % accessions closest to the ideotype")
@@ -551,22 +584,6 @@ tibble::as_tibble(round(mg$loadings, 3), rownames = "Trait") |>
   web_table(caption = paste0("MGIDI: varimax loadings (", mg$nf, " factors; ",
                              round(100 * sum(mg$var_expl[1:mg$nf]), 1), "% of variance)"))
 top_df("MGIDI") |> web_table(caption = "Top 10 % accessions by MGIDI")
-```
-
-## Random forest 
-
-```{r, echo=FALSE}
-O_rf <- data.frame(SYP = dat$SYP, TSW = dat$TSW, SD = dat$SD,
-                   PH = -(pmax(ph_rng[[1]] - dat$PH, 0) + pmax(dat$PH - ph_rng[[2]], 0)),
-                   y = scores$Index)
-rf <- ranger::ranger(y ~ ., data = O_rf, num.trees = 2000, seed = 123)
-tibble::tibble(
-  Statistic = c("OOB R²", "Pearson r (RF vs index)", "Spearman rho (RF vs index)", "Shared top 10 %"),
-  Value = c(round(rf$r.squared, 3), round(cor(rf$predictions, scores$Index), 3),
-            round(cor(rf$predictions, scores$Index, method = "spearman"), 3),
-            length(intersect(scores$geno[order(-rf$predictions)][1:n_top],
-                             scores$geno[order(-scores$Index)][1:n_top])))) |>
-  web_table(caption = "Random Forest only reproduces the weighted index it was trained on")
 ```
 
 ## Comparison among selection methods
@@ -690,18 +707,18 @@ The consensus set (≥ 3 of 5 methods) was recomputed after changing one assumpt
 ```{r, echo=FALSE}
 base_cons <- consensus$Accession
 core_cons <- consensus$Accession[consensus$N_methods >= 4]
-w0 <- c(SYP = 3, TSW = 2, PH = 1, SD = 1)
+w0 <- c(GYP = 3, TGW = 2, PH = 1, SD = 1)
 
 grid <- list(
   list(scen = "Weights 3:2:1:1 (base)", w = w0),
-  list(scen = "Weights 1:1:1:1",        w = c(SYP = 1, TSW = 1, PH = 1, SD = 1)),
-  list(scen = "Weights 2:1:1:1",        w = c(SYP = 2, TSW = 1, PH = 1, SD = 1)),
-  list(scen = "Weights 3:3:1:1",        w = c(SYP = 3, TSW = 3, PH = 1, SD = 1)),
-  list(scen = "Weights 3:2:2:2",        w = c(SYP = 3, TSW = 2, PH = 2, SD = 2)),
-  list(scen = "Weights 4:2:1:1",        w = c(SYP = 4, TSW = 2, PH = 1, SD = 1)),
+  list(scen = "Weights 1:1:1:1",        w = c(GYP = 1, TGW = 1, PH = 1, SD = 1)),
+  list(scen = "Weights 2:1:1:1",        w = c(GYP = 2, TGW = 1, PH = 1, SD = 1)),
+  list(scen = "Weights 3:3:1:1",        w = c(GYP = 3, TGW = 3, PH = 1, SD = 1)),
+  list(scen = "Weights 3:2:2:2",        w = c(GYP = 3, TGW = 2, PH = 2, SD = 2)),
+  list(scen = "Weights 4:2:1:1",        w = c(GYP = 4, TGW = 2, PH = 1, SD = 1)),
   list(scen = "PH interval P10–P90",    ph = c(0.10, 0.90)),
   list(scen = "PH interval P33–P67",    ph = c(1/3, 2/3)),
-  list(scen = "log-transformed SYP",    log = TRUE),
+  list(scen = "log-transformed GYP",    log = TRUE),
   list(scen = "Lodging added (weight 1)", lod = TRUE),
   list(scen = "Selection intensity 5%",  int = 0.05),
   list(scen = "Selection intensity 15%", int = 0.15),
@@ -797,8 +814,10 @@ writexl::write_xlsx(list(Quant_Quali = tab_quali), "files/Table-selected.xlsx")
 #| echo: false
 table3 <- top_cons |>
   dplyr::select(Accession, N = N_methods,
-                dplyr::all_of(methods), dplyr::all_of(c(vars4, "LOD"))) |>
-  dplyr::mutate(Accession = sub("UNSCHLGBVCHQ60405", "UNSCH", Accession))
+                dplyr::all_of(methods), dplyr::all_of(vars4)) |>
+  dplyr::mutate(Accession = sub("UNSCHLGBVCHQ60405", "UNSCH", Accession),
+                dplyr::across(dplyr::all_of(vars4), \(x) sprintf("%.2f", x))) |>
+  dplyr::rename(`GYP (g plant⁻¹)` = GYP, `TGW (g)` = TGW, `PH (cm)` = PH, `SD (mm)` = SD)
 
 table3 |> web_table(caption = "Table 3")
 writexl::write_xlsx(list(Table3 = table3), "manuscript/Table-3.xlsx")
@@ -866,7 +885,7 @@ sheets <- c(
        Consensus_Table3 = table3,
        Consensus_Quali  = tab_quali,
        Sensitivity   = sens),
-  setNames(lapply(methods, top_df), paste0("Top_", gsub("-", "_", methods)))
+  setNames(lapply(methods, top_df), paste0("Top_", gsub("[-–]", "_", methods)))
 )
 
 writexl::write_xlsx(sheets, "files/Table-3.xlsx")

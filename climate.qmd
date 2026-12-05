@@ -37,13 +37,13 @@ soil     <- range_read(gs, sheet = "STable-1", range = "L1:P17", col_types = "c"
 
 clim <- clim_raw |>
   dplyr::transmute(
-    Date  = as.Date(Fecha),
-    Tmax  = as.numeric(T_max),
-    Tmean = as.numeric(T_mean),
-    Tmin  = as.numeric(T_Min),
-    PP    = as.numeric(pp),
-    ETP   = as.numeric(`ETP(mm)`),
-    WB    = as.numeric(`Hum. Suelo (mm)`)         
+    Date  = as.Date(Date),
+    Tmax  = as.numeric(`Tmax (°C)`),
+    Tmean = as.numeric(`Tmean (°C)`),
+    Tmin  = as.numeric(`Tmin (°C)`),
+    PP    = as.numeric(`Precipitation (mm)`),
+    ETP   = as.numeric(`PET (mm)`),
+    WB    = as.numeric(`Water balance (mm)`)
   ) |>
   dplyr::filter(Date >= as.Date("2022-12-01"), Date <= as.Date("2023-08-01")) |>
   dplyr::mutate(Month = paste(month.abb[as.integer(format(Date, "%m"))], format(Date, "%Y")),   
