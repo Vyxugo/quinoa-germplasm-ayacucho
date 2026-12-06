@@ -720,9 +720,9 @@ grid <- list(
   list(scen = "PH interval P33–P67",    ph = c(1/3, 2/3)),
   list(scen = "log-transformed GYP",    log = TRUE),
   list(scen = "Lodging added (weight 1)", lod = TRUE),
-  list(scen = "Selection intensity 5%",  int = 0.05),
-  list(scen = "Selection intensity 15%", int = 0.15),
-  list(scen = "Selection intensity 20%", int = 0.20))
+  list(scen = "Selected proportion 5%",  int = 0.05),
+  list(scen = "Selected proportion 15%", int = 0.15),
+  list(scen = "Selected proportion 20%", int = 0.20))
 
 sens <- purrr::map_dfr(grid, \(g) {
   ss <- run_selection(dat, w = if (is.null(g$w)) w0 else g$w,
