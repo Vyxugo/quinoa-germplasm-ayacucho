@@ -1,5 +1,6 @@
 ---
 title: "Comparison of five multi-trait selection methods for identifying promising quinoa (Chenopodium quinoa Willd.) accessions in an Andean valley of Ayacucho, Peru"
+subtitle: "File S1. Reproducible data analysis report (datasets and R code)"
 format:
   html:
     toc: true
